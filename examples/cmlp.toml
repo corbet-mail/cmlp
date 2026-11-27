@@ -1,0 +1,48 @@
+# Example allow-list for cmlp. Everything not listed here is ignored.
+# Synthetic: adapt the types, keys and secret names to your own server.
+
+# Optional: replaces the built-in list of server-set fields that are dropped
+# at any depth.
+# volatile = ["createdAt", "usedDiskQuota", "emailAddress"]
+
+# Object types with many instances. `match` names the fields that identify an
+# object; they become the key in the plan and the `matchOn` of the apply line.
+[collections.Domain]
+match = ["name"]
+
+[collections.Role]
+match = ["description"]
+
+[collections.Directory]
+match = ["description"]
+
+[collections.Certificate]
+match = ["subjectAlternativeNames"]
+
+[collections.NetworkListener]
+match = ["name"]
+
+[collections.MtaRoute]
+match = ["name"]
+
+[collections.Account]
+match = ["name", "domainId"]
+# App passwords live elsewhere: keep them out of the plan.
+omit = ["credentials"]
+
+[collections.DkimSignature]
+match = ["selector", "domainId"]
+# The server masks private keys. The plan carries a named reference; the
+# deploy job supplies the value at render time. {domainId} and {selector}
+# are match fields, slugged (example.org -> example-org).
+secrets = { privateKey = "dkim-{domainId}-{selector}" }
+# To leave the keys out of the plan instead, use:
+# omit = ["privateKey"]
+
+# Types with exactly one instance (applied with `update`).
+[singletons.SystemSettings]
+
+[singletons.Authentication]
+
+[singletons.Metrics]
+secrets = { "prometheus.authSecret" = "metrics-password" }
