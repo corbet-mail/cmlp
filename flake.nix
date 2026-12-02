@@ -38,7 +38,8 @@
           # The drift report wrapper (snapshot + diff), run by a scheduled job next to stalwart-cli.
           postInstall = ''
             install -Dm755 tools/cmlp-drift $out/bin/cmlp-drift
-            patchShebangs $out/bin/cmlp-drift
+            install -Dm755 tools/cmlp-http-apply $out/bin/cmlp-http-apply
+            patchShebangs $out/bin/cmlp-drift $out/bin/cmlp-http-apply
           '';
           meta = {
             description = "Mail plan tool: normalize, diff and render Stalwart idempotent plans";
@@ -64,6 +65,16 @@
               ''
                 bash ${./tests/drift.sh} ${./tools/cmlp-drift}
                 touch $out
+              '';
+          # Offline test of the HTTP settings applier against a stub of Stalwart's answers.
+          http-apply =
+            pkgs.runCommand "cmlp-test-http-apply" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                cp -r ${./tools} ./tools
+                cp -r ${./tests} ./tests
+                chmod -R u+w .
+                export HOME=$PWD
+                python3 -I tests/http-apply.test.py > $out
               '';
         }
       );

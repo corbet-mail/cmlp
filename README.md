@@ -155,3 +155,16 @@ nix build .#default      # runs the tests in the sandbox
 
 LGPL-3.0-or-later. See `COPYING.LESSER` (the LGPL) and `COPYING` (the GPL it
 builds on). Every source file carries an SPDX header.
+
+## The HTTP settings applier: `cmlp-http-apply`
+
+`tools/cmlp-http-apply` is shipped as `bin/cmlp-http-apply`. It declares which address Stalwart logs and bans for a web client (`Http.clientIpSource = xForwardedFor`, `Http.forwardedHops = 1`) and the allow-list of callers exempt from the ban (loopback plus the entries of `HTTP_ALLOW_EXTRA`). It writes the allow-list first, then the header source, runs ReloadSettings after a change, and updates only those fields. Idempotent; prints `http: unchanged` or `http: updated`; exit 1 on any error.
+
+| Variable | Meaning |
+|---|---|
+| `STALWART_URL` | base URL of the server, no default (the program appends `/jmap/`) |
+| `STALWART_CA` | CA file to trust, default `/ca/ca.crt` |
+| `STALWART_RECOVERY_ADMIN` | admin credential `user:password` |
+| `HTTP_ALLOW_EXTRA` | JSON list of `[address-or-prefix, description]` exempt from the ban, `[]` for none |
+
+Offline test: `tests/http-apply.test.py` (flake check `http-apply`).

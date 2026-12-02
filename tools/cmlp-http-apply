@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Declares which address Stalwart logs, counts and bans for a web (HTTP/JMAP) client: Http.clientIpSource = xForwardedFor, Http.forwardedHops = 1.
+Why: the only HTTP listener (http-loopback, 127.0.0.1:8080) is reached through the stunnel of the pod, so with `peer` every web client is 127.0.0.1.
+With xForwardedFor and 1 hop Stalwart takes the RIGHTMOST entry of X-Forwarded-For, which the Cloudflare edge appends (the address that connected to
+Cloudflare); a request without the header falls back to the peer (loopback). Only the HTTP listener reads this setting; IMAP, SMTP and POP3 keep the
+TCP peer. Stalwart cannot restrict the header to trusted peers: the trust is that only cloudflared, the entrance proxy and in-cluster jobs reach 8443.
+Stalwart keeps the setting in its database (registry singleton x:Http); this CronJob is its declaration (the same shape as metrics-apply.py): it reads
+the object over JMAP and updates ONLY these two fields when they differ, then runs the action ReloadSettings (without it the change does not take
+effect, verified 2026-11-28 in the rehearsal). ORDER: the allow-list FIRST, then the header source (a run that cannot write the allow-list stops before it touches the header setting).
+The allow-list (registry object x:AllowedIp, field `address`; the field name is INFERRED, not verified: a refused create stops the run with the server's
+message) exempts our own callers from the ban: loopback (the appliers and the drift report arrive without the header) and the egress addresses of the
+cluster nodes (HTTP_ALLOW_EXTRA, a JSON list of [address, description]): Bulwark's server-side calls leave through the node address (ip-masq-agent, INFERRED), come back through
+Cloudflare, and with forwardedHops 1 are logged with that address. An IPv6 entry may be a /64 prefix.
+Idempotent; exit 1 on any error. Prints `http: unchanged` or `http: updated`."""
+import base64
+import json
+import os
+import ssl
+import urllib.request
+
+URL = os.environ["STALWART_URL"].rstrip("/") + "/jmap/"
+CA = os.environ.get("STALWART_CA", "/ca/ca.crt")
+USING = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"]
+WANT = {"clientIpSource": "xForwardedFor", "forwardedHops": 1}
+ALLOW = [
+    ("127.0.0.1", "loopback: in-cluster appliers and drift report"),
+    ("::1", "loopback"),
+] + [(a, d) for a, d in json.loads(os.environ["HTTP_ALLOW_EXTRA"])]  # JSON list of [address-or-prefix, description]: the callers of the deployment that are exempt from the ban
+
+
+def call(admin, method, args):
+    body = json.dumps({"using": USING, "methodCalls": [[method, args, "0"]]}).encode()
+    req = urllib.request.Request(URL, data=body, method="POST", headers={
+        "Content-Type": "application/json",
+        "Authorization": "Basic " + base64.b64encode(admin.encode()).decode(),
+    })
+    ctx = ssl.create_default_context(cafile=CA)
+    with urllib.request.urlopen(req, context=ctx, timeout=30) as r:
+        resp = json.load(r)
+    name, result, _ = resp["methodResponses"][0]
+    if name == "error":
+        raise SystemExit(f"http: {method} failed: {result.get('type')} {result.get('description', '')}")
+    return result
+
+
+def reload_settings(admin):
+    res = call(admin, "x:Action/set", {"create": {"r": {"@type": "ReloadSettings"}}})
+    if "r" not in (res.get("created") or {}):
+        err = (res.get("notCreated") or {}).get("r", {})
+        raise SystemExit(f"http: ReloadSettings refused: {err.get('type')} {err.get('description', '')}")
+
+
+def main():
+    admin = os.environ["STALWART_RECOVERY_ADMIN"]
+    if not admin:
+        raise SystemExit("http: the admin credential is empty")
+    reload_needed = False
+    ids = call(admin, "x:AllowedIp/query", {})["ids"]
+    have = set()
+    if ids:
+        have = {r.get("address") for r in call(admin, "x:AllowedIp/get", {"ids": ids})["list"]}
+    missing = [(a, why) for a, why in ALLOW if a not in have]
+    if missing:
+        res = call(admin, "x:AllowedIp/set", {"create": {f"a{n}": {"address": a, "reason": why} for n, (a, why) in enumerate(missing)}})
+        bad = res.get("notCreated") or {}
+        if bad:
+            e = next(iter(bad.values()))
+            raise SystemExit(f"http: allow-list not created: {e.get('type')} {e.get('description', '')} {e.get('properties', '')}; the header source is NOT changed")
+        reload_needed = True
+        print(f"http: allow-list created {len(missing)} entr{'y' if len(missing) == 1 else 'ies'}")
+    if reload_needed:
+        reload_settings(admin)
+    got = call(admin, "x:Http/get", {"ids": ["singleton"]})["list"]
+    if not got:
+        raise SystemExit("http: the singleton x:Http does not exist")
+    cur = got[0]
+    if all(cur.get(k) == v for k, v in WANT.items()):
+        print("http: unchanged")
+        return
+    res = call(admin, "x:Http/set", {"update": {"singleton": WANT}})
+    if "singleton" not in (res.get("updated") or {}):
+        err = (res.get("notUpdated") or {}).get("singleton", {})
+        raise SystemExit(f"http: not updated: {err.get('type')} {err.get('description', '')} {err.get('properties', '')}")
+    reload_settings(admin)
+    print("http: updated (clientIpSource xForwardedFor, forwardedHops 1)")
+
+
+if __name__ == "__main__":
+    main()
