@@ -29,8 +29,8 @@
       package =
         pkgs:
         pkgs.rustPlatform.buildRustPackage {
-          # the shipped Python tools need their interpreter fixed by patchShebangs: python3 must be on the build PATH (an image has no /usr/bin/env)
-          nativeBuildInputs = [ pkgs.python3 ];
+          # the shipped Python tools need their interpreter fixed by patchShebangs, which looks it up among the runtime inputs (an image has no /usr/bin/env)
+          buildInputs = [ pkgs.python3 ];
           pname = "cmlp";
           version = (lib.importTOML ./Cargo.toml).package.version;
           inherit src;
