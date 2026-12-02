@@ -55,7 +55,18 @@
         }
       );
 
-      checks = forAll (_: pkgs: { cmlp = package pkgs; });
+      checks = forAll (
+        _: pkgs: {
+          cmlp = package pkgs;
+          # Offline test of the drift script with stub programs.
+          drift-script =
+            pkgs.runCommand "cmlp-test-drift-script" { nativeBuildInputs = [ pkgs.bash pkgs.gnused pkgs.coreutils ]; }
+              ''
+                bash ${./tests/drift.sh} ${./tools/cmlp-drift}
+                touch $out
+              '';
+        }
+      );
 
       devShells = forAll (
         _: pkgs: {
