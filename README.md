@@ -137,6 +137,12 @@ above; private values (the real allow-list, the plan, secrets) live in
 private repositories and stores, never here. This repository holds the tool,
 synthetic fixtures and examples only.
 
+## The drift tool: `cmlp-drift`
+
+`tools/cmlp-drift` is shipped by the package as `bin/cmlp-drift`. It is the read-only drift report of a declared plan, run on a schedule next to `stalwart-cli`: one `stalwart-cli snapshot` of the types the allow-list (`cmlp.toml`) owns, then one offline `cmlp diff` of that snapshot against the plan directory. It never writes to the server. The exit code is cmlp's own: 0 no drift, 1 the server differs from the plan (report printed), 2 an error.
+
+Environment: `STALWART_RECOVERY_ADMIN` (`user:password`; read from the environment, never from an argument) and `STALWART_URL` (the management API; both required). Paths, with the defaults the job image uses: `CMLP_CONFIG` (`/code/cmlp.toml`), `PLAN_DIR` (`/plan`), `CMLP_DRIFT_CA` (`/ca/ca.crt`, the CA bundle the TLS of the server is verified against), `CMLP_DRIFT_SNAPSHOT` (`/tmp/snapshot.ndjson`). It needs `stalwart-cli`, `cmlp`, `sed` and `tr` on `PATH`.
+
 ## Build and test
 
 ```

@@ -1,0 +1,45 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# Copyright (C) 2026 Julian Corbet
+# The drift report of the declared mail plan (CronJob stalwart-plan-drift). READ ONLY: one `stalwart-cli snapshot` (reads the registry
+# of the server over its management API) and one offline `cmlp diff` of that snapshot against the plan in git (/plan, from the ConfigMap
+# stalwart-plan; the allow-list /code/cmlp.toml names the types the plan owns). Nothing here writes to Stalwart: there is no apply, no
+# update, no create, no action in this script.
+#
+# Exit code (cmlp's own): 0 = no drift, 1 = the server differs from the plan (the report is printed), 2 = an error. Any non-zero code fails
+# the Job, which is the signal the fleet already alerts on (JobFailed, cleared by the next run that succeeds, i.e. when the drift is gone).
+set -euo pipefail
+
+# The same admin identity as the other mail jobs: STALWART_RECOVERY_ADMIN is "user:password". The CLI reads it from its own environment
+# variables, never from the command line (an argument shows in the process list).
+: "${STALWART_RECOVERY_ADMIN:?the admin credential is not set}"
+: "${STALWART_URL:?the management API URL of the server is not set}"
+export STALWART_URL
+export STALWART_USER="${STALWART_RECOVERY_ADMIN%%:*}"
+export STALWART_PASSWORD="${STALWART_RECOVERY_ADMIN#*:}"
+unset STALWART_RECOVERY_ADMIN
+# The TLS of the pod is verified against the cluster bundle (mounted at /ca), as the other mail jobs do; there is no -k.
+export SSL_CERT_FILE=/ca/ca.crt
+export HOME=/tmp
+
+# The types to snapshot are the ones the allow-list owns: [collections.X] and [singletons.X] of cmlp.toml.
+types=$(sed -n 's/^\[\(collections\|singletons\)\.\([A-Za-z0-9]*\)\]$/\2/p' /code/cmlp.toml | tr '\n' ' ')
+[ -n "$types" ] || { echo "plan-drift: /code/cmlp.toml names no type" >&2; exit 2; }
+
+snap=/tmp/snapshot.ndjson
+# shellcheck disable=SC2086  # the word split of $types is the point
+# --allow-unresolved: the owned types point at types the plan does not own (a Domain at its Tenant, ACME provider and DNS server, a DKIM signature at a
+# public key); the CLI refuses a snapshot with such a dangling reference unless the type is named here (first real run 2026-11-27: "Domain references Tenant
+# but Tenant is not in the snapshot selection ... use --allow-unresolved Tenant", then the other three). The references are dropped from the snapshot.
+stalwart-cli snapshot --quiet --allow-unresolved Tenant,AcmeProvider,DnsServer,PublicKey --output "$snap" $types || { echo "plan-drift: the snapshot of the server failed" >&2; exit 2; }
+
+set +e
+cmlp diff -c /code/cmlp.toml /plan "$snap"
+rc=$?
+set -e
+case "$rc" in
+  0) echo "plan-drift: no drift" ;;
+  1) echo "plan-drift: DRIFT: the server differs from the plan in git (report above); the plan is the declaration, the server is what runs" >&2 ;;
+  *) echo "plan-drift: error (cmlp exit $rc)" >&2 ;;
+esac
+exit "$rc"

@@ -22,6 +22,7 @@
           ./src
           ./tests
           ./examples
+          ./tools
         ];
       };
 
@@ -34,6 +35,11 @@
           cargoLock.lockFile = ./Cargo.lock;
           # The unit and end-to-end tests run in the build sandbox.
           doCheck = true;
+          # The drift report wrapper (snapshot + diff), run by a scheduled job next to stalwart-cli.
+          postInstall = ''
+            install -Dm755 tools/cmlp-drift $out/bin/cmlp-drift
+            patchShebangs $out/bin/cmlp-drift
+          '';
           meta = {
             description = "Mail plan tool: normalize, diff and render Stalwart idempotent plans";
             license = lib.licenses.lgpl3Plus;
