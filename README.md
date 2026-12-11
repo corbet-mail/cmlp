@@ -1,5 +1,9 @@
 # cmlp
 
+<!-- ccid:security:begin (rendered by ccid render; do not edit by hand) -->
+**Security and dependencies:** watched by Renovate (with OSV vulnerability alerts); an update is merged only when its tests pass. See the [security policy](SECURITY.md).
+<!-- ccid:security:end -->
+
 The mail plan tool. Stalwart keeps almost all of its configuration in its
 database as typed registry objects. The upstream `stalwart-cli` can export
 that state (`snapshot`) and apply an idempotent plan (`apply`), but it cannot
@@ -150,6 +154,12 @@ cargo build --release
 cargo fmt --check && cargo clippy -- -D warnings && cargo test
 nix build .#default      # runs the tests in the sandbox
 ```
+
+## Releases
+
+Each release on this forge (`https://git.corbet.ch/corbet-mail/cmlp/releases`) holds `SHA256SUMS` and two files: `cmlp-v<version>-x86_64-unknown-linux-musl`,
+the tool as one static executable, and `cmlp-tools-v<version>.tar.gz`, its scripts (`cmlp-drift`, `cmlp-http-apply`) under `bin/`. They are built only when a
+release is dispatched (`ccid release`), and packagers fetch them by version and checksum; the scripts need python3 and bash where they run.
 
 ## License
 
