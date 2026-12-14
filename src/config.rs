@@ -45,6 +45,13 @@ pub struct TypeCfg {
     /// `{field}` inserts a match field, `{key}` the whole key (both slugged).
     #[serde(default)]
     pub secrets: BTreeMap<String, String>,
+    /// Partial ownership (collections only). When not empty, the plan owns only
+    /// the objects whose key (the match fields joined with `|`) starts with one
+    /// of these prefixes. The others are the product's own seeded objects, for
+    /// example Stalwart's default spam rules and tags: they are counted as
+    /// ignored and neither written to the plan nor compared by `diff`.
+    #[serde(default)]
+    pub prefix: Vec<String>,
 }
 
 impl Config {
@@ -69,11 +76,17 @@ impl Config {
             if self.singletons.contains_key(ty) {
                 return Err(format!("config: {ty} is both a collection and a singleton"));
             }
+            if tc.prefix.iter().any(|p| p.is_empty()) {
+                return Err(format!("config: collection {ty} has an empty `prefix`"));
+            }
         }
         for (ty, tc) in &self.singletons {
             check_type_name(ty)?;
             if !tc.match_on.is_empty() {
                 return Err(format!("config: singleton {ty} must not have `match`"));
+            }
+            if !tc.prefix.is_empty() {
+                return Err(format!("config: singleton {ty} must not have `prefix`"));
             }
         }
         Ok(())
@@ -117,5 +130,7 @@ mod tests {
         assert!(Config::parse("[collections.\"../x\"]\nmatch=[\"a\"]\n").is_err());
         assert!(Config::parse("bogus = 1\n").is_err());
         assert!(Config::parse("[collections.A]\nmatch=[\"a\"]\n[singletons.A]\n").is_err());
+        assert!(Config::parse("[singletons.A]\nprefix=[\"x\"]\n").is_err());
+        assert!(Config::parse("[collections.A]\nmatch=[\"a\"]\nprefix=[\"\"]\n").is_err());
     }
 }

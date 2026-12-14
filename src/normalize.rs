@@ -340,6 +340,11 @@ pub fn normalize(input: &str, cfg: &Config) -> Result<(Plan, Summary), String> {
         let obj = &ids[id];
         let tc = &cfg.collections[&obj.ty];
         let key = cx.key_of(id)?;
+        // partial ownership: an object outside the owned prefixes is a seeded one, counted and left alone
+        if !tc.prefix.is_empty() && !tc.prefix.iter().any(|p| key.starts_with(p.as_str())) {
+            *summary.ignored.entry(obj.ty.clone()).or_default() += 1;
+            continue;
+        }
         let fields = cx
             .components(id)?
             .into_iter()
@@ -519,6 +524,41 @@ secrets = { "prometheus.authSecret" = "metrics-password" }
         assert!(!p.contains_key("SpamRule") && !p.contains_key("Http"));
         assert_eq!(s.ignored["SpamRule"], 2);
         assert_eq!(s.ignored["Http"], 1);
+    }
+
+    #[test]
+    fn prefix_owns_part_of_a_collection() {
+        let cfg = Config::parse(
+            "[collections.SpamRule]\nmatch=[\"name\"]\nprefix=[\"OWN_\"]\n[collections.SpamTag]\nmatch=[\"tag\"]\nprefix=[\"OWN_\", \"MINE_\"]\n",
+        )
+        .unwrap();
+        let snap = |extra: &str| {
+            let rules = json!({"@type":"upsert","object":"SpamRule","value":{
+                "r-1":{"name":"STWT_A","enable":true},
+                "r-2":{"name":"OWN_B","enable":true},
+                "r-3":{"name":extra,"enable":true}}});
+            let tags = json!({"@type":"upsert","object":"SpamTag","value":{
+                "t-1":{"@type":"Score","tag":"SEEDED","score":1.0},
+                "t-2":{"@type":"Score","tag":"MINE_X","score":2.0},
+                "t-3":{"@type":"Score","tag":"OWN_Y","score":3.0}}});
+            format!("{rules}\n{tags}")
+        };
+        let (p, s) = normalize(&snap("STWT_C"), &cfg).unwrap();
+        assert_eq!(items(&p, "SpamRule").keys().collect::<Vec<_>>(), ["OWN_B"]);
+        assert_eq!(
+            items(&p, "SpamTag").keys().collect::<Vec<_>>(),
+            ["MINE_X", "OWN_Y"]
+        );
+        assert_eq!((s.owned["SpamRule"], s.ignored["SpamRule"]), (1, 2));
+        assert_eq!((s.owned["SpamTag"], s.ignored["SpamTag"]), (2, 1));
+        // a seeded object that appears, changes or disappears is no drift; an owned one that changes is
+        let (q, _) = normalize(&snap("STWT_NEW"), &cfg).unwrap();
+        assert!(crate::diff::diff(&p, &q).is_empty());
+        let changed = snap("STWT_C").replace("\"score\":2.0", "\"score\":2.5");
+        let (r, _) = normalize(&changed, &cfg).unwrap();
+        let d = crate::diff::diff(&p, &r);
+        assert_eq!(d.len(), 1);
+        assert_eq!(d[0].key, "MINE_X");
     }
 
     #[test]
