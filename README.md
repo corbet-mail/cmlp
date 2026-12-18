@@ -115,6 +115,15 @@ secrets = { "prometheus.authSecret" = "metrics-password" }
 
 `{field}` in a secret name template inserts a match field, slugged
 (`example.org` becomes `example-org`); `{key}` inserts the whole key.
+`prefix = [...]` (collections only) makes the plan own part of a collection: only
+the objects whose key starts with one of the prefixes. The rest are the product's
+own seeded objects (Stalwart's default spam rules and tags, for example); they are
+counted as ignored and are neither written to the plan nor compared by `diff`.
+```toml
+[collections.SpamRule]
+match = ["name"]
+prefix = ["OWN_"]
+```
 `volatile = [...]` replaces the built-in list of server-set fields.
 Secrets without a configured name still get a generated one, and the
 `normalize` summary says how many.
@@ -129,7 +138,8 @@ Secrets without a configured name still get a generated one, and the
   the plan does not delete it on the server; `diff` reports it as
   "only on server" instead.
 * No ownership of product defaults. Spam rules and similar seeded objects stay
-  off the allow-list and are only counted.
+  off the allow-list and are only counted; a collection that mixes seeded and
+  own objects is owned by `prefix`, never whole.
 * Things the registry cannot express (mailbox contents, per-account sieve
   scripts, actions such as reloading settings) are out of scope.
 

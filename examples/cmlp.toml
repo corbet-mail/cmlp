@@ -46,3 +46,9 @@ secrets = { privateKey = "dkim-{domainId}-{selector}" }
 
 [singletons.Metrics]
 secrets = { "prometheus.authSecret" = "metrics-password" }
+
+# A collection the product also seeds (default spam rules, say): own only the objects
+# whose key starts with a prefix; the seeded ones are counted, never compared.
+[collections.SpamRule]
+match = ["name"]
+prefix = ["OWN_"]
