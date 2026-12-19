@@ -8,6 +8,7 @@
 //! Collections are `upsert` (never `reconcile`: v0 prunes nothing),
 //! singletons are `update`. `<secret:NAME>` is filled from the secret source.
 
+use crate::config::Config;
 use crate::plan::{Entry, Plan};
 use crate::{parse_ref, valid_name, SECRET_ENV_PREFIX};
 use serde_json::{json, Map, Value};
@@ -172,6 +173,55 @@ impl Fill<'_> {
             other => other.clone(),
         })
     }
+}
+
+/// The plan without the properties it holds only in part (the config's `omit` paths and `omit_prefix` entries: another plan owns the
+/// rest of that property). A map-valued property is written whole, so writing the plan's part would erase the other plan's part on the
+/// server; the property is left out instead and its owners apply it. Returns the plan to render and one note per type that lost a property.
+pub fn without_partial(plan: &Plan, cfg: &Config) -> (Plan, Vec<String>) {
+    let mut out = Plan::new();
+    let mut notes = Vec::new();
+    for (ty, entry) in plan {
+        let tc = cfg.collections.get(ty).or_else(|| cfg.singletons.get(ty));
+        let props = tc.map(|t| t.partial_properties()).unwrap_or_default();
+        if props.is_empty() {
+            out.insert(ty.clone(), entry.clone());
+            continue;
+        }
+        let strip = |v: &Value| match v {
+            Value::Object(m) => Value::Object(
+                m.iter()
+                    .filter(|(k, _)| !props.contains(*k))
+                    .map(|(k, x)| (k.clone(), x.clone()))
+                    .collect(),
+            ),
+            other => other.clone(),
+        };
+        let names: Vec<_> = props.iter().cloned().collect();
+        notes.push(format!(
+            "{ty}: not written, another plan owns part of: {}",
+            names.join(", ")
+        ));
+        match entry {
+            Entry::Collection { match_on, items } => {
+                let items = items.iter().map(|(k, v)| (k.clone(), strip(v))).collect();
+                out.insert(
+                    ty.clone(),
+                    Entry::Collection {
+                        match_on: match_on.clone(),
+                        items,
+                    },
+                );
+            }
+            Entry::Singleton(v) => {
+                // nothing left to write: no update at all
+                if strip(v).as_object().is_some_and(|m| !m.is_empty()) {
+                    out.insert(ty.clone(), Entry::Singleton(strip(v)));
+                }
+            }
+        }
+    }
+    (out, notes)
 }
 
 pub fn render(plan: &Plan, secrets: &Secrets) -> Result<Rendered, String> {
@@ -395,6 +445,64 @@ mod tests {
             },
         );
         assert!(render(&c, &secrets(&[])).unwrap_err().contains("cycle"));
+    }
+
+    #[test]
+    fn partially_owned_properties_are_not_written() {
+        let cfg = Config::parse(
+            "[collections.Role]\nmatch=[\"description\"]\nomit_prefix=[\"enabledPermissions.davCal\"]\n[singletons.SystemSettings]\nomit=[\"services.caldav\"]\n[singletons.Only]\nomit=[\"services.caldav\"]\n[singletons.Metrics]\nomit=[\"top\"]\n",
+        )
+        .unwrap();
+        let mut p = Plan::new();
+        p.insert(
+            "Role".into(),
+            Entry::Collection {
+                match_on: vec!["description".into()],
+                items: [(
+                    "User".to_string(),
+                    json!({"description":"User","enabledPermissions":{"emailSend":true},"disabledPermissions":{},"roleIds":{}}),
+                )]
+                .into_iter()
+                .collect(),
+            },
+        );
+        p.insert(
+            "SystemSettings".into(),
+            Entry::Singleton(
+                json!({"defaultHostname":"mx","services":{"imap":{"cleartext":false}}}),
+            ),
+        );
+        p.insert(
+            "Only".into(),
+            Entry::Singleton(json!({"services":{"imap":{}}})),
+        );
+        p.insert("Metrics".into(), Entry::Singleton(json!({"a":1})));
+        let (q, notes) = without_partial(&p, &cfg);
+        // the Role keeps what is whole (its match key, the other properties); the permission map the config marks is only partly the plan's
+        let Entry::Collection { items, .. } = &q["Role"] else {
+            panic!()
+        };
+        assert_eq!(
+            items["User"],
+            json!({"description":"User","disabledPermissions":{},"roleIds":{}})
+        );
+        // SystemSettings keeps the property that is whole; a singleton with nothing left is not rendered at all
+        assert_eq!(
+            q["SystemSettings"],
+            Entry::Singleton(json!({"defaultHostname":"mx"}))
+        );
+        assert!(!q.contains_key("Only"));
+        // an `omit` of a whole top-level property is no gap: nothing changes
+        assert_eq!(q["Metrics"], p["Metrics"]);
+        assert_eq!(notes.len(), 3);
+        assert!(notes
+            .iter()
+            .any(|n| n.starts_with("Role:") && n.contains("enabledPermissions")));
+        let r = render(&q, &secrets(&[])).unwrap();
+        assert!(r
+            .lines
+            .iter()
+            .all(|l| !l.contains("emailSend") && !l.contains("imap")));
     }
 
     #[test]

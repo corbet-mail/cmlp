@@ -195,3 +195,72 @@ fn binary_exit_codes_and_secret_handling() {
     assert!(out.stdout.is_empty());
     assert!(std::fs::read_to_string(&outfile).unwrap().contains("dummy"));
 }
+
+#[test]
+fn render_with_a_config_leaves_out_a_property_another_plan_owns_part_of() {
+    let bin = env!("CARGO_BIN_EXE_cmlp");
+    let root = scratch("render-partial");
+    let snap = root.join("snapshot.ndjson");
+    let plan_dir = root.join("plan");
+    std::fs::write(&snap, SNAPSHOT).unwrap();
+    let cfg_path = root.join("cmlp.toml");
+    std::fs::write(&cfg_path, CONFIG).unwrap();
+    let run = |args: &[&str]| {
+        Command::new(bin)
+            .args(args)
+            .env_remove("CMLP_CONFIG")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    let path = |p: &PathBuf| p.to_str().unwrap().to_string();
+    let out = run(&[
+        "normalize",
+        "-c",
+        &path(&cfg_path),
+        "-o",
+        &path(&plan_dir),
+        &path(&snap),
+    ]);
+    assert_eq!(out.status.code(), Some(0));
+
+    // Another plan owns mailExchangers.0: this plan's config says so, and render then does not write the property.
+    let partial = root.join("partial.toml");
+    std::fs::write(
+        &partial,
+        CONFIG.replace(
+            "[singletons.SystemSettings]\n",
+            "[singletons.SystemSettings]\nomit = [\"mailExchangers.0\"]\n",
+        ),
+    )
+    .unwrap();
+    let sdir = root.join("secrets");
+    std::fs::create_dir_all(&sdir).unwrap();
+    for n in [
+        "metrics-password",
+        "dkim-example-org-v1-rsa-20260101",
+        "dkim-example-net-v1-rsa-20260101",
+    ] {
+        std::fs::write(sdir.join(n), "dummy\n").unwrap();
+    }
+    let plain = run(&["render", &path(&plan_dir), "--secrets-dir", &path(&sdir)]);
+    assert!(String::from_utf8_lossy(&plain.stdout).contains("mailExchangers"));
+    let cut = run(&[
+        "render",
+        &path(&plan_dir),
+        "-c",
+        &path(&partial),
+        "--secrets-dir",
+        &path(&sdir),
+    ]);
+    assert_eq!(
+        cut.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&cut.stderr)
+    );
+    let text = String::from_utf8_lossy(&cut.stdout);
+    assert!(!text.contains("mailExchangers") && text.contains("defaultHostname"));
+    assert!(String::from_utf8_lossy(&cut.stderr)
+        .contains("SystemSettings: not written, another plan owns part of: mailExchangers"));
+}

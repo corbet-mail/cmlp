@@ -51,6 +51,11 @@ enum Cmd {
     Render {
         /// Plan directory.
         plan: PathBuf,
+        /// Allow-list config (TOML). When given, a property that the plan holds only in part (an `omit` path
+        /// below the top level, an `omit_prefix`) is left out: another plan owns the rest, and a property is
+        /// written whole. Without it every property in the plan files is written.
+        #[arg(short, long)]
+        config: Option<PathBuf>,
         /// Directory of secret files, one file per secret name.
         #[arg(long)]
         secrets_dir: Option<PathBuf>,
@@ -134,10 +139,18 @@ fn run(cli: Cli) -> Result<u8, String> {
         }
         Cmd::Render {
             plan: dir,
+            config,
             secrets_dir,
             output,
         } => {
-            let want = plan::read_dir(&dir)?;
+            let mut want = plan::read_dir(&dir)?;
+            if let Some(path) = config {
+                let (whole, notes) = render::without_partial(&want, &Config::load(&path)?);
+                for n in notes {
+                    eprintln!("cmlp: {n}");
+                }
+                want = whole;
+            }
             let secrets = render::Secrets {
                 env: std::env::vars()
                     .filter(|(k, _)| k.starts_with(SECRET_ENV_PREFIX))

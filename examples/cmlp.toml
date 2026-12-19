@@ -12,6 +12,9 @@ match = ["name"]
 
 [collections.Role]
 match = ["description"]
+# A property another plan owns in part (say a calendar plan owns the davCal* permissions of roles): drop those keys on both sides of a diff, and
+# `render -c` then leaves the whole property out. Not enabled here: the fixture roles carry no such permissions.
+# omit_prefix = ["enabledPermissions.davCal", "disabledPermissions.davCal"]
 
 [collections.Directory]
 match = ["description"]

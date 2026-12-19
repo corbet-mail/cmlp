@@ -79,7 +79,7 @@ placeholders are compared and printed, so a secret value can never show up
 in the report. The reverse also holds: a changed secret value on the server
 is invisible, because the server masks it.
 
-### `cmlp render PLAN_DIR [--secrets-dir DIR] [-o FILE]`
+### `cmlp render PLAN_DIR [-c CONFIG] [--secrets-dir DIR] [-o FILE]`
 
 Writes the NDJSON that `stalwart-cli apply --stdin` expects.
 
@@ -90,6 +90,7 @@ Writes the NDJSON that `stalwart-cli apply --stdin` expects.
 * `<secret:NAME>` is filled from the environment variable
   `CMLP_SECRET_<NAME>` (upper case, every other character `_`), or from a
   file called `NAME` in `--secrets-dir`. The environment wins.
+* With `-c CONFIG`, a property that the config marks as only partly the plan's (`omit` below the top level, `omit_prefix`) is not written.
 * If any referenced secret is missing, nothing is written and the exit code
   is `2`; the error names every missing secret.
 * Output that contains secrets goes to standard output, or to the file named
@@ -124,6 +125,17 @@ counted as ignored and are neither written to the plan nor compared by `diff`.
 match = ["name"]
 prefix = ["OWN_"]
 ```
+`omit` takes dotted paths, so it also leaves out one key of a map: `omit = ["services.caldav"]` on `SystemSettings` keeps that service out of the plan.
+`omit_prefix = [...]` does the same for every key of a map whose name starts with a prefix: the entry is `"<dotted path of the map>.<prefix>"`, and the
+prefix is the last part (at least one `.` is needed, both sides non-empty).
+```toml
+[collections.Role]
+match = ["description"]
+omit_prefix = ["enabledPermissions.davCal", "disabledPermissions.davCal"]   # the calendar plan owns the davCal* permissions of roles
+```
+These are for a property that another plan owns in part. `normalize` and `diff` ignore the gap on both sides, so the other plan's part is never drift
+here. A map is written whole, so `render -c CONFIG` leaves such a property out of the output (and says so on standard error) instead of erasing the
+other plan's part; without `-c` every property of the plan files is written.
 `volatile = [...]` replaces the built-in list of server-set fields.
 Secrets without a configured name still get a generated one, and the
 `normalize` summary says how many.

@@ -6,7 +6,7 @@
 //! * only types on the allow-list are kept; the rest is counted,
 //! * client ids (`#domain-b`) become `<ref:Type:key>` using the match key,
 //! * secrets (masked, absent or plaintext) become `<secret:NAME>`,
-//! * volatile and omitted fields are dropped,
+//! * volatile and omitted fields (`omit`, and the keys under a path that start with an `omit_prefix`) are dropped,
 //! * everything is key-sorted.
 
 use crate::config::{Config, TypeCfg};
@@ -192,7 +192,10 @@ impl<'a> Cx<'a> {
                     } else {
                         format!("{path}.{k}")
                     };
-                    if sc.volatile.contains(&k) || sc.tc.omit.contains(&p) {
+                    if sc.volatile.contains(&k)
+                        || sc.tc.omit.contains(&p)
+                        || sc.tc.omits_prefixed(path, &k)
+                    {
                         continue;
                     }
                     if k == "secret" {
@@ -559,6 +562,51 @@ secrets = { "prometheus.authSecret" = "metrics-password" }
         let d = crate::diff::diff(&p, &r);
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].key, "MINE_X");
+    }
+
+    #[test]
+    fn omit_prefix_and_dotted_omit_leave_a_part_of_a_property_to_another_plan() {
+        // The calendar plan owns the calendar permissions of roles and three of the services; this plan owns the rest of both.
+        let cfg = Config::parse(
+            r#"
+[collections.Role]
+match = ["description"]
+omit_prefix = ["enabledPermissions.calendar", "enabledPermissions.davCal", "disabledPermissions.calendar", "disabledPermissions.davCal"]
+[singletons.SystemSettings]
+omit = ["services.caldav", "services.carddav", "services.webdav"]
+"#,
+        )
+        .unwrap();
+        let snap = |perms: &str, caldav: &str| {
+            format!(
+                "{}\n{}\n",
+                json!({"@type":"upsert","object":"Role","value":{"r-1":{"description":"User",
+                    "enabledPermissions":serde_json::from_str::<Value>(perms).unwrap(),"disabledPermissions":{"davCalPut":true,"emailSend":true}}}}),
+                json!({"@type":"update","object":"SystemSettings","value":{"defaultHostname":"mx",
+                    "services":{"imap":{"cleartext":false},"caldav":{"cleartext":caldav == "true"},"carddav":{},"webdav":{}}}})
+            )
+        };
+        let base = snap(
+            r#"{"emailSend":true,"davCardGet":true,"davCalGet":true,"calendarAlarmsSend":true}"#,
+            "false",
+        );
+        let (p, _) = normalize(&base, &cfg).unwrap();
+        // the foreign keys stay, davCard* is not a davCal* name, the owned-elsewhere ones are gone, in both maps
+        assert_eq!(
+            items(&p, "Role")["User"],
+            json!({"description":"User","enabledPermissions":{"emailSend":true,"davCardGet":true},"disabledPermissions":{"emailSend":true}})
+        );
+        let Entry::Singleton(settings) = &p["SystemSettings"] else {
+            panic!()
+        };
+        assert_eq!(settings["services"], json!({"imap":{"cleartext":false}}));
+        // a change in the other plan's part is no drift here; a change in this plan's part is
+        let (q, _) = normalize(&snap(r#"{"emailSend":true,"davCardGet":true,"davCalGet":true,"davCalPut":true,"calendarAlarmsSend":true}"#, "true"), &cfg).unwrap();
+        assert!(crate::diff::diff(&p, &q).is_empty());
+        let (r, _) = normalize(&snap(r#"{"emailSend":true,"davCardGet":true,"davCalGet":true,"calendarAlarmsSend":true,"emailReceive":true}"#, "false"), &cfg).unwrap();
+        let d = crate::diff::diff(&p, &r);
+        assert_eq!(d.len(), 1);
+        assert_eq!(d[0].key, "User");
     }
 
     #[test]
