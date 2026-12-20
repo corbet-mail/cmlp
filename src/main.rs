@@ -51,10 +51,11 @@ enum Cmd {
     Render {
         /// Plan directory.
         plan: PathBuf,
-        /// Allow-list config (TOML). When given, a property that the plan holds only in part (an `omit` path
-        /// below the top level, an `omit_prefix`) is left out: another plan owns the rest, and a property is
-        /// written whole. Without it every property in the plan files is written.
-        #[arg(short, long)]
+        /// Allow-list config (TOML). A property that the plan holds only in part (an `omit` path below the top
+        /// level, an `omit_prefix`) is left out: another plan owns the rest, and a property is written whole.
+        /// Required when PLAN_DIR holds a cmlp.toml that declares partial ownership (`omit`, `omit_prefix`,
+        /// `prefix`): without the config those properties would be written from a plan that is only part of them.
+        #[arg(short, long, env = "CMLP_CONFIG")]
         config: Option<PathBuf>,
         /// Directory of secret files, one file per secret name.
         #[arg(long)]
@@ -144,6 +145,19 @@ fn run(cli: Cli) -> Result<u8, String> {
             output,
         } => {
             let mut want = plan::read_dir(&dir)?;
+            if config.is_none() {
+                // The plan directory may carry its own allow-list (the deploy ConfigMaps put cmlp.toml beside the plan files).
+                let beside = dir.join("cmlp.toml");
+                if beside.is_file() {
+                    let cfg = Config::load(&beside)?;
+                    if let Some(what) = cfg.partial_ownership() {
+                        return Err(format!(
+                            "{} declares partial ownership ({what}): render needs it as -c (or CMLP_CONFIG), or the plan is written as if it were the whole",
+                            beside.display()
+                        ));
+                    }
+                }
+            }
             if let Some(path) = config {
                 let (whole, notes) = render::without_partial(&want, &Config::load(&path)?);
                 for n in notes {

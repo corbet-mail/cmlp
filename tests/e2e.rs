@@ -264,3 +264,94 @@ fn render_with_a_config_leaves_out_a_property_another_plan_owns_part_of() {
     assert!(String::from_utf8_lossy(&cut.stderr)
         .contains("SystemSettings: not written, another plan owns part of: mailExchangers"));
 }
+
+#[test]
+fn render_refuses_a_plan_directory_whose_config_declares_partial_ownership() {
+    let bin = env!("CARGO_BIN_EXE_cmlp");
+    let root = scratch("render-refuse");
+    let snap = root.join("snapshot.ndjson");
+    let plan_dir = root.join("plan");
+    let cfg_path = root.join("cmlp.toml");
+    std::fs::write(&snap, SNAPSHOT).unwrap();
+    std::fs::write(&cfg_path, CONFIG).unwrap();
+    let path = |p: &PathBuf| p.to_str().unwrap().to_string();
+    let run = |args: &[&str], env: Option<&PathBuf>| {
+        let mut c = Command::new(bin);
+        c.args(args).env_remove("CMLP_CONFIG").stdin(Stdio::null());
+        if let Some(e) = env {
+            c.env("CMLP_CONFIG", e);
+        }
+        c.output().unwrap()
+    };
+    let out = run(
+        &[
+            "normalize",
+            "-c",
+            &path(&cfg_path),
+            "-o",
+            &path(&plan_dir),
+            &path(&snap),
+        ],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(0));
+    let sdir = root.join("secrets");
+    std::fs::create_dir_all(&sdir).unwrap();
+    for n in [
+        "metrics-password",
+        "dkim-example-org-v1-rsa-20260101",
+        "dkim-example-net-v1-rsa-20260101",
+    ] {
+        std::fs::write(sdir.join(n), "dummy\n").unwrap();
+    }
+    let render = |extra: &[&str], env: Option<&PathBuf>| {
+        let mut a = vec![
+            "render",
+            plan_dir.to_str().unwrap(),
+            "--secrets-dir",
+            sdir.to_str().unwrap(),
+        ];
+        a.extend_from_slice(extra);
+        run(&a, env)
+    };
+
+    // an allow-list beside the plan that leaves nothing to another owner renders as before
+    std::fs::write(
+        plan_dir.join("cmlp.toml"),
+        "[collections.Domain]\nmatch = [\"name\"]\n",
+    )
+    .unwrap();
+    assert_eq!(render(&[], None).status.code(), Some(0));
+
+    // the allow-list beside the plan leaves a part to another owner: render without -c is refused, and prints nothing
+    let partial = CONFIG.replace(
+        "[singletons.SystemSettings]\n",
+        "[singletons.SystemSettings]\nomit = [\"mailExchangers.0\"]\n",
+    );
+    std::fs::write(plan_dir.join("cmlp.toml"), &partial).unwrap();
+    let out = render(&[], None);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("partial ownership")
+            && err.contains("SystemSettings.omit")
+            && err.contains("-c"),
+        "{err}"
+    );
+
+    // with the config it renders, by -c or by CMLP_CONFIG (as diff reads it), and the part is left out
+    let given = plan_dir.join("cmlp.toml");
+    for out in [
+        render(&["-c", given.to_str().unwrap()], None),
+        render(&[], Some(&given)),
+    ] {
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("mailExchangers"));
+    }
+}

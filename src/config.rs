@@ -125,6 +125,24 @@ impl Config {
         Ok(())
     }
 
+    /// `Some(description)` when any type leaves something to another owner: an `omit`, an `omit_prefix` or a collection `prefix`.
+    /// A plan of such a type is not the whole of what is on the server.
+    pub fn partial_ownership(&self) -> Option<String> {
+        let mut what = Vec::new();
+        for (ty, tc) in self.collections.iter().chain(self.singletons.iter()) {
+            for (key, present) in [
+                ("omit", !tc.omit.is_empty()),
+                ("omit_prefix", !tc.omit_prefix.is_empty()),
+                ("prefix", !tc.prefix.is_empty()),
+            ] {
+                if present {
+                    what.push(format!("{ty}.{key}"));
+                }
+            }
+        }
+        (!what.is_empty()).then(|| what.join(", "))
+    }
+
     pub fn volatile_set(&self) -> std::collections::HashSet<String> {
         match &self.volatile {
             Some(v) => v.iter().cloned().collect(),
@@ -199,6 +217,20 @@ mod tests {
         assert!(!tc.omits_prefixed("disabledPermissions", "davCalGet"));
         assert!(!tc.omits_prefixed("", "davCalGet"));
         assert!(tc.omits_prefixed("a.b", "xyz"));
+    }
+
+    #[test]
+    fn partial_ownership_names_what_is_left_to_others() {
+        let c = Config::parse("[collections.A]\nmatch=[\"a\"]\n[singletons.B]\n").unwrap();
+        assert_eq!(c.partial_ownership(), None);
+        let c = Config::parse(
+            "[collections.A]\nmatch=[\"a\"]\nprefix=[\"X_\"]\nomit=[\"p\"]\n[singletons.B]\nomit_prefix=[\"m.k\"]\n",
+        )
+        .unwrap();
+        assert_eq!(
+            c.partial_ownership().unwrap(),
+            "A.omit, A.prefix, B.omit_prefix"
+        );
     }
 
     #[test]

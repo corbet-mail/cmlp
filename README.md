@@ -14,7 +14,7 @@ plan in git and back.
 ```
 stalwart-cli snapshot ... | cmlp normalize -c cmlp.toml -o plan/     # server -> git
 stalwart-cli snapshot ... | cmlp diff      -c cmlp.toml plan/        # drift report
-cmlp render plan/ --secrets-dir /run/secrets/mail | stalwart-cli apply --stdin   # git -> server
+cmlp render -c cmlp.toml plan/ --secrets-dir /run/secrets/mail | stalwart-cli apply --stdin   # git -> server
 ```
 
 cmlp never talks to the server and never runs `stalwart-cli`. It reads
@@ -90,7 +90,8 @@ Writes the NDJSON that `stalwart-cli apply --stdin` expects.
 * `<secret:NAME>` is filled from the environment variable
   `CMLP_SECRET_<NAME>` (upper case, every other character `_`), or from a
   file called `NAME` in `--secrets-dir`. The environment wins.
-* With `-c CONFIG`, a property that the config marks as only partly the plan's (`omit` below the top level, `omit_prefix`) is not written.
+* `-c CONFIG` (or `CMLP_CONFIG`, as for `diff`) leaves out a property that the config marks as only partly the plan's (`omit` below the top level, `omit_prefix`).
+  Without a config, a plan directory that holds a `cmlp.toml` declaring partial ownership (`omit`, `omit_prefix`, `prefix`) is refused (exit 2): pass `-c`.
 * If any referenced secret is missing, nothing is written and the exit code
   is `2`; the error names every missing secret.
 * Output that contains secrets goes to standard output, or to the file named
@@ -135,7 +136,7 @@ omit_prefix = ["enabledPermissions.davCal", "disabledPermissions.davCal"]   # th
 ```
 These are for a property that another plan owns in part. `normalize` and `diff` ignore the gap on both sides, so the other plan's part is never drift
 here. A map is written whole, so `render -c CONFIG` leaves such a property out of the output (and says so on standard error) instead of erasing the
-other plan's part; without `-c` every property of the plan files is written.
+other plan's part; without `-c` (and without a `cmlp.toml` in the plan directory) every property of the plan files is written.
 `volatile = [...]` replaces the built-in list of server-set fields.
 Secrets without a configured name still get a generated one, and the
 `normalize` summary says how many.
