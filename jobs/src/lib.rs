@@ -3,5 +3,7 @@
 
 //! The work of `cmlp-http-apply`, and the reading of the allow-list for `cmlp-drift`.
 
+#![forbid(unsafe_code)]
+
 pub mod drift;
 pub mod http;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The files of a cmlp release, made by the release run (`ccid release build`; the tests ran on the commit):
 #   cmlp-v<version>-x86_64-unknown-linux-musl   the mail plan tool as one static executable (musl, linked by the toolchain's own rust-lld)
-#   cmlp-drift-, cmlp-http-apply-v<version>-x86_64-unknown-linux-gnu   the job programs as static executables
+#   cmlp-drift-, cmlp-http-apply-v<version>-x86_64-unknown-linux-musl  the job programs, the same way
 #   cmlp-tools-v<version>.tar.gz               the earlier scripts (cmlp-drift, cmlp-http-apply), under bin/
 # The version and the output directory come from the release run; promotion adds SHA256SUMS.
 set -euo pipefail
@@ -26,42 +26,22 @@ for src in "$cargo_home"/registry/src/*/ "$cargo_home"/git/checkouts/; do
 done
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="$sysroot/lib/rustlib/$host/bin/rust-lld"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker-flavor=ld.lld -C target-feature=+crt-static -C strip=symbols ${remap[*]}"
+# The TLS library of the job programs compiles C and assembly, for which the build uses the machine's C compiler.
 export CC_x86_64_unknown_linux_musl="${CC_x86_64_unknown_linux_musl:-cc}"
 export CFLAGS_x86_64_unknown_linux_musl="-ffile-prefix-map=$work=/src -ffile-prefix-map=${cargo_home}=/cargo"
-cargo build --locked --release --target "$target" --bin cmlp
+cargo build --locked --release --target "$target" --bins
 
-out="$CCID_RELEASE_DIR/cmlp-v${CCID_RELEASE_VERSION}-$target"
-install -m 0755 "$CARGO_TARGET_DIR/$target/release/cmlp" "$out"
-# The job programs, one static binary each. They carry a TLS client with C code, which musl does not link here:
-# static glibc instead, and never the TLS library of the building machine.
-gnu=x86_64-unknown-linux-gnu
-(
-# The runners' check-shell has no static C library: take it from the nixpkgs revision that shell is pinned to
-# (a substitute, nothing is compiled). A host compiler that has libc.a needs nothing.
-flags=""
-if [ "$("${CC:-cc}" -print-file-name=libc.a)" = libc.a ]; then
-  pin=$(sed -n 's|.*url = "\(https://github.com/NixOS/nixpkgs/archive/.*\)";|\1|p' .ci/check-shell.nix)
-  [ -n "$pin" ] || { echo "no nixpkgs pin in .ci/check-shell.nix" >&2; exit 1; }
-  glibc=$(nix-build --no-out-link -E "(import (builtins.fetchTarball \"$pin\") {}).glibc.static")
-  flags="$flags -L native=$glibc/lib -C link-arg=-L$glibc/lib"
-fi
-  export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="${CC:-cc}"
-  export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static -C strip=symbols $flags ${remap[*]}"
-  export CFLAGS="-ffile-prefix-map=$work=/src -ffile-prefix-map=${cargo_home}=/cargo"
-  export AWS_LC_SYS_USE_SYSTEM=0
-  cargo --config 'env.AWS_LC_SYS_USE_SYSTEM="0"' build --locked --release --target "$gnu" -p cmlp-jobs --bins
-)
-for program in cmlp-drift cmlp-http-apply; do
-  asset="$CCID_RELEASE_DIR/$program-v${CCID_RELEASE_VERSION}-$gnu"
-  install -m 0755 "$CARGO_TARGET_DIR/$gnu/release/$program" "$asset"
-  file -b "$asset" | grep -q 'static' || { echo "$program is not statically linked: $(file -b "$asset")" >&2; exit 1; }
+for program in cmlp cmlp-drift cmlp-http-apply; do
+  asset="$CCID_RELEASE_DIR/$program-v${CCID_RELEASE_VERSION}-$target"
+  install -m 0755 "$CARGO_TARGET_DIR/$target/release/$program" "$asset"
+  kind=$(file -b "$asset")
+  grep -q 'static' <<< "$kind" || { echo "$program is not statically linked: $kind" >&2; exit 1; }
   if grep -a -q -E "$work|$cargo_home|$sysroot" "$asset"; then echo "a build path is left in $program" >&2; exit 1; fi
 done
+out="$CCID_RELEASE_DIR/cmlp-v${CCID_RELEASE_VERSION}-$target"
 
-# The release must be a static binary that runs anywhere, and it must answer with the released version.
-file -b "$out" | grep -q 'static' || { echo "cmlp is not statically linked: $(file -b "$out")" >&2; exit 1; }
+# The plan tool must answer with the released version.
 [ "$(env -i "$out" --version)" = "cmlp $CCID_RELEASE_VERSION" ] || { echo "cmlp --version does not name $CCID_RELEASE_VERSION" >&2; exit 1; }
-if grep -a -q -E "$work|$cargo_home|$sysroot" "$out"; then echo "a build path is left in cmlp" >&2; exit 1; fi
 
 # The scripts of the family's jobs, as one archive: tools/ keeps its names under bin/, executable, the same bytes for the same commit. They need python3
 # (and bash) at the place they run; the packager points their interpreter there.

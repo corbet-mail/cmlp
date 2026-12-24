@@ -11,6 +11,8 @@
 //!
 //! Exit code: 0 no drift, 1 the server differs from the plan, 2 an error.
 
+#![forbid(unsafe_code)]
+
 use cmlp_jobs::drift::types;
 use std::ffi::OsString;
 use std::os::unix::process::ExitStatusExt;

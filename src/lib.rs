@@ -8,6 +8,8 @@
 //!
 //! The library never touches the network and never starts a process.
 
+#![forbid(unsafe_code)]
+
 pub mod config;
 pub mod diff;
 pub mod normalize;

@@ -7,6 +7,8 @@
 //! `[address-or-prefix, description]`), `STALWART_CA` (default `/ca/ca.crt`). Prints `http: unchanged` or
 //! `http: updated`; exit code 1 on any error.
 
+#![forbid(unsafe_code)]
+
 use cmll::{Call, Client, Login, Secret};
 use cmlp_jobs::http::{Server, allow_list, run};
 use serde_json::Value;

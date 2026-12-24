@@ -25,7 +25,7 @@ checks = ["rust", "tools"]
 workflow = "ci"
 command = ["ccid:run-declared-checks"]
 
-# The release is the mail plan tool as one static Linux binary (x86_64, musl), the two job programs (static glibc) and an archive of the earlier scripts, plus SHA256SUMS, built only when a release is dispatched.
+# The release is the mail plan tool as one static Linux binary (x86_64, musl), the two job programs likewise and an archive of the earlier scripts, plus SHA256SUMS, built only when a release is dispatched.
 [checks.release-build]
 kind = "commands"
 commands = [["bash", ".ci/release-build.sh"]]

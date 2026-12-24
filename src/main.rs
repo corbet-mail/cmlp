@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Julian Corbet
 
+#![forbid(unsafe_code)]
+
 use clap::{Parser, Subcommand};
 use cmlp::{config::Config, diff, normalize, plan, render, SECRET_ENV_PREFIX};
 use std::io::{IsTerminal, Read, Write};

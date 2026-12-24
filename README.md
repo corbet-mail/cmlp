@@ -181,7 +181,7 @@ nix build .#default      # runs the tests in the sandbox
 ## Releases
 
 Each release on this forge (`https://git.corbet.ch/corbet-mail/cmlp/releases`) holds `SHA256SUMS` and these files: `cmlp-v<version>-x86_64-unknown-linux-musl`,
-the tool as one static executable, `cmlp-drift-v<version>-x86_64-unknown-linux-gnu` and `cmlp-http-apply-v<version>-x86_64-unknown-linux-gnu`, the job programs as static executables (`jobs/`), and `cmlp-tools-v<version>.tar.gz`, the earlier scripts they replace, under `bin/`, until the deployment has switched. They are built only when a
+the tool as one static executable, `cmlp-drift-v<version>-x86_64-unknown-linux-musl` and `cmlp-http-apply-v<version>-x86_64-unknown-linux-musl`, the job programs as static executables (`jobs/`), and `cmlp-tools-v<version>.tar.gz`, the earlier scripts they replace, under `bin/`, until the deployment has switched. They are built only when a
 release is dispatched (`ccid release`), and packagers fetch them by version and checksum; the scripts need python3 and bash where they run.
 
 ## License
