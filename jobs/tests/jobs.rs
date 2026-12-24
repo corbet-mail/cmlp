@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Julian Corbet
+
+//! The HTTP settings applier against a stub server, and the reading of the allow-list (invented addresses).
+
+use cmlp_jobs::drift::types;
+use cmlp_jobs::http::{Server, allow_list, run};
+use serde_json::{Value, json};
+
+struct Stub {
+    have: Vec<&'static str>,
+    current: Value,
+    refuse: bool,
+    log: Vec<String>,
+}
+
+impl Server for Stub {
+    fn call(&mut self, method: &str, args: Value) -> Result<Value, String> {
+        self.log.push(method.to_owned());
+        Ok(match method {
+            "x:AllowedIp/query" => json!({ "ids": (0..self.have.len()).collect::<Vec<_>>() }),
+            "x:AllowedIp/get" => {
+                let list: Vec<Value> = self.have.iter().map(|a| json!({ "address": a })).collect();
+                json!({ "list": list })
+            }
+            "x:AllowedIp/set" if self.refuse => {
+                json!({ "notCreated": { "a0": { "type": "invalid", "properties": ["address"] } } })
+            }
+            "x:AllowedIp/set" => json!({ "created": args["create"] }),
+            "x:Http/get" => json!({ "list": [self.current] }),
+            "x:Http/set" => json!({ "updated": { "singleton": null } }),
+            "x:Action/set" => json!({ "created": { "r": {} } }),
+            other => panic!("unexpected {other}"),
+        })
+    }
+}
+
+fn apply(stub: &mut Stub) -> (Result<(), String>, String) {
+    let allow =
+        allow_list(r#"[["192.0.2.1", "node one"], ["2001:db8::/64", "node one v6"]]"#).unwrap();
+    let mut out = Vec::new();
+    let result = run(stub, &allow, &mut out);
+    (result, String::from_utf8(out).unwrap())
+}
+
+fn stub(have: &[&'static str], current: Value, refuse: bool) -> Stub {
+    Stub {
+        have: have.to_vec(),
+        current,
+        refuse,
+        log: Vec::new(),
+    }
+}
+
+const ALL: [&str; 4] = ["127.0.0.1", "::1", "192.0.2.1", "2001:db8::/64"];
+
+fn wanted() -> Value {
+    json!({ "clientIpSource": "xForwardedFor", "forwardedHops": 1 })
+}
+
+#[test]
+fn everything_present_changes_nothing() {
+    let mut s = stub(&ALL, wanted(), false);
+    let (result, out) = apply(&mut s);
+    assert_eq!(result, Ok(()));
+    assert_eq!(out, "http: unchanged\n");
+    assert_eq!(
+        s.log,
+        ["x:AllowedIp/query", "x:AllowedIp/get", "x:Http/get"]
+    );
+}
+
+#[test]
+fn the_allow_list_is_written_before_the_header_source() {
+    let mut s = stub(&["127.0.0.1"], json!({}), false);
+    let (result, out) = apply(&mut s);
+    assert_eq!(result, Ok(()));
+    assert!(
+        out.starts_with("http: allow-list created 3 entries\n"),
+        "{out}"
+    );
+    let at = |m: &str| s.log.iter().position(|x| x == m).unwrap();
+    assert!(at("x:AllowedIp/set") < at("x:Http/set"));
+    assert_eq!(s.log.iter().filter(|m| *m == "x:Action/set").count(), 2);
+}
+
+#[test]
+fn a_refused_entry_leaves_the_header_source() {
+    let mut s = stub(&[], json!({}), true);
+    let (result, _) = apply(&mut s);
+    assert_eq!(
+        result.unwrap_err(),
+        "http: allow-list not created: invalid  ['address']; the header source is NOT changed"
+    );
+    assert!(!s.log.iter().any(|m| m == "x:Http/set"));
+}
+
+#[test]
+fn the_types_of_the_allow_list() {
+    let config = "[collections.Domain]\nkey = \"name\"\n[singletons.Http]\n[collections.Account]\n[other.X]\n# [singletons.No]\n";
+    assert_eq!(types(config), ["Domain", "Http", "Account"]);
+}

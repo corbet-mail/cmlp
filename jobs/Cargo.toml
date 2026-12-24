@@ -1,0 +1,11 @@
+[package]
+name = "cmlp-jobs"
+version = "0.3.0"
+edition = "2024"
+description = "The jobs of the mail plan family: the read-only drift report and the HTTP settings applier"
+license = "LGPL-3.0-or-later"
+repository = "https://git.corbet.ch/corbet-mail/cmlp"
+
+[dependencies]
+cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "d689d9a4a6001cb55fb15bd3d9802d18b44d341a" }
+serde_json = { version = "1", features = ["preserve_order"] }

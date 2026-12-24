@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Julian Corbet
+
+//! The work of `cmlp-http-apply`, and the reading of the allow-list for `cmlp-drift`.
+
+pub mod drift;
+pub mod http;
