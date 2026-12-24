@@ -90,7 +90,7 @@ fn a_refused_entry_leaves_the_header_source() {
     let (result, _) = apply(&mut s);
     assert_eq!(
         result.unwrap_err(),
-        "http: allow-list not created: invalid  ['address']; the header source is NOT changed"
+        r#"http: allow-list not created: {"type":"invalid","properties":["address"]}; the header source is NOT changed"#
     );
     assert!(!s.log.iter().any(|m| m == "x:Http/set"));
 }
@@ -104,11 +104,19 @@ fn the_types_of_the_allow_list() {
 #[test]
 fn an_entry_the_server_spells_differently_is_there() {
     let mut s = stub(
-        &["127.0.0.1", "::1", "2001:db8::1/64", "192.0.2.7/24"],
+        &[
+            "127.0.0.1",
+            "::1",
+            "2001:db8::1/64",
+            "192.0.2.7/24",
+        ],
         wanted(),
         false,
     );
-    let allow = allow_list(r#"[["2001:DB8:0:0::1/64", "v6"], ["192.0.2.7/24", "net"]]"#).unwrap();
+    let allow = allow_list(
+        r#"[["2001:DB8:0:0::1/64", "v6"], ["192.0.2.7/24", "net"]]"#,
+    )
+    .unwrap();
     let mut out = Vec::new();
     run(&mut s, &allow, &mut out).unwrap();
     assert_eq!(out, b"http: unchanged\n");

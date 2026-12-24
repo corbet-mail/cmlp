@@ -54,29 +54,6 @@ fn spelled(value: &Value) -> Value {
     }
 }
 
-/// A value of a refusal as the message shows it: text as it is, nothing for a missing one.
-fn shown(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::String(s) => s.clone(),
-        Value::Array(a) => format!(
-            "[{}]",
-            a.iter()
-                .map(|v| format!("'{}'", shown(v)))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-        other => other.to_string(),
-    }
-}
-
-fn kind(error: &Value) -> String {
-    match &error["type"] {
-        Value::Null => "None".into(),
-        other => shown(other),
-    }
-}
-
 fn reload(server: &mut impl Server) -> Result<(), String> {
     let answer = server.call(
         "x:Action/set",
@@ -85,11 +62,9 @@ fn reload(server: &mut impl Server) -> Result<(), String> {
     if answer["created"].get("r").is_some() {
         return Ok(());
     }
-    let error = &answer["notCreated"]["r"];
     Err(format!(
-        "http: ReloadSettings refused: {} {}",
-        kind(error),
-        shown(&error["description"])
+        "http: ReloadSettings refused: {}",
+        answer["notCreated"]["r"]
     ))
 }
 
@@ -136,10 +111,7 @@ pub fn run(
             .and_then(|o| o.values().next())
         {
             return Err(format!(
-                "http: allow-list not created: {} {} {}; the header source is NOT changed",
-                kind(error),
-                shown(&error["description"]),
-                shown(&error["properties"])
+                "http: allow-list not created: {error}; the header source is NOT changed"
             ));
         }
         let entries = if missing.len() == 1 { "y" } else { "ies" };
@@ -161,12 +133,9 @@ pub fn run(
         json!({ "update": { "singleton": { "clientIpSource": SOURCE, "forwardedHops": 1 } } }),
     )?;
     if answer["updated"].get("singleton").is_none() {
-        let error = &answer["notUpdated"]["singleton"];
         return Err(format!(
-            "http: not updated: {} {} {}",
-            kind(error),
-            shown(&error["description"]),
-            shown(&error["properties"])
+            "http: not updated: {}",
+            answer["notUpdated"]["singleton"]
         ));
     }
     reload(server)?;
