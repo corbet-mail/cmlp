@@ -1,11 +1,12 @@
 [package]
 name = "cmlp-jobs"
-version = "0.3.0"
+# the release version is the plan tool's (../Cargo.toml)
+publish = false
 edition = "2024"
 description = "The jobs of the mail plan family: the read-only drift report and the HTTP settings applier"
 license = "LGPL-3.0-or-later"
 repository = "https://git.corbet.ch/corbet-mail/cmlp"
 
 [dependencies]
-cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "1d1e4c208f65a8bf1cee6b2ad1dfe7be7bd113e6" }
+cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "d187c1c0ddfac8af954892c74bebb92e9a7ad141" }
 serde_json = { version = "1", features = ["preserve_order"] }

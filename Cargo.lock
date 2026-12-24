@@ -83,7 +83,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 [[package]]
 name = "cmll"
 version = "0.1.0"
-source = "git+https://git.corbet.ch/corbet-mail/cmll?rev=1d1e4c208f65a8bf1cee6b2ad1dfe7be7bd113e6#1d1e4c208f65a8bf1cee6b2ad1dfe7be7bd113e6"
+source = "git+https://git.corbet.ch/corbet-mail/cmll?rev=d187c1c0ddfac8af954892c74bebb92e9a7ad141#d187c1c0ddfac8af954892c74bebb92e9a7ad141"
 dependencies = [
  "base64",
  "httpdate",
@@ -95,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "cmlp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "serde",
@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "cmlp-jobs"
-version = "0.3.0"
+version = "0.0.0"
 dependencies = [
  "cmll",
  "serde_json",
