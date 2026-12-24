@@ -4,6 +4,9 @@ project = "cmlp"
 [render]
 render_schema = 3
 
+# A native toolchain and cmake for the checks and the release: the TLS library builds with them.
+[check_shell]
+
 # Clippy with warnings denied and the tests, and the offline tests of the two scripts, in one verify job. There is no rustfmt gate: the code was never formatted by it.
 [checks.rust]
 kind = "cargo"
@@ -22,7 +25,7 @@ checks = ["rust", "tools"]
 workflow = "ci"
 command = ["ccid:run-declared-checks"]
 
-# The release is the mail plan tool as one static Linux binary (x86_64, musl) and an archive of its scripts, plus SHA256SUMS, built only when a release is dispatched.
+# The release is the mail plan tool as one static Linux binary (x86_64, musl), the two job programs (static glibc) and an archive of the earlier scripts, plus SHA256SUMS, built only when a release is dispatched.
 [checks.release-build]
 kind = "commands"
 commands = [["bash", ".ci/release-build.sh"]]
