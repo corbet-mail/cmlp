@@ -4,7 +4,8 @@
 //! Declares which address Stalwart logs, counts and bans for a web (HTTP/JMAP) client: the right-most entry of
 //! `X-Forwarded-For` (`Http.clientIpSource = xForwardedFor`, `Http.forwardedHops = 1`), and the callers exempt
 //! from the ban. Order: the allow-list first, then the header source; a run that cannot write the allow-list
-//! stops before it touches the header setting. A change takes effect only after `ReloadSettings`.
+//! stops before it touches the header setting. A change takes effect only after `ReloadSettings`, which ends
+//! every run, also one that changed nothing: a reload refused before is made up for by the next run.
 
 use serde_json::{Map, Value, json};
 use std::io::Write;
@@ -127,13 +128,13 @@ pub fn run(
             "http: allow-list created {} entr{entries}",
             missing.len()
         ))?;
-        reload(server)?;
     }
     let got = server.call("x:Http/get", json!({ "ids": ["singleton"] }))?;
     let Some(current) = list(&got, "list")?.first() else {
         return Err("http: the singleton x:Http does not exist".into());
     };
     if current["clientIpSource"] == SOURCE && current["forwardedHops"].as_f64() == Some(HOPS) {
+        reload(server)?;
         return say("http: unchanged".into());
     }
     let answer = server.call(

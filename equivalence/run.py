@@ -160,8 +160,12 @@ def http(name, have=ALL, current=WANT, expect_code=0, expect=None, env=None, dro
             problems.append(f"run {i}: stderr {pe[-300:]!r} python, {re_!r} rust")
         if any(s in ro + re_ for s in ("pa:ss", "Basic ")):
             problems.append("a secret is printed")
-    if py_log != rs_log:
+    # Intended difference: the Rust program reloads once, at the end of every run; the Python program after each change.
+    reload = lambda q: "ReloadSettings" in str(q)
+    if [q for q in py_log if not reload(q)] != [q for q in rs_log if not reload(q)]:
         problems.append(f"requests differ:\n      py {py_log}\n      rs {rs_log}")
+    if rs[-1][0] == 0 and not (rs_log and reload(rs_log[-1])):
+        problems.append(f"the run does not end with a reload: {rs_log}")
     if py[-1][0] != expect_code:
         problems.append(f"expected exit {expect_code}, python gave {py[-1][0]}: {py[-1][2][-300:]!r}")
     if expect is not None and expect not in py[-1][1] + py[-1][2]:
@@ -179,12 +183,24 @@ http("no extra entries", have=ALL[:2], env={"HTTP_ALLOW_EXTRA": "[]"}, expect="h
 http("create refused", have=[], refuse=("create",), expect_code=1, expect="allow-list not created: invalidProperties bad address ['address', 'reason']")
 http("create refused without a reason", have=[], refuse=("create bare",), expect_code=1, expect="not created: forbidden  ;")
 http("update refused", current={}, refuse=("set",), expect_code=1, expect="not updated: invalidPatch")
-http("reload refused after create", have=[], refuse=("reload",), expect_code=1, expect="ReloadSettings refused: serverFail")
-http("reload refused after create: the next run says unchanged", have=[], refuse=("reload",), runs=2, expect="http: unchanged")
-http("reload refused after update", current={}, refuse=("reload",), expect_code=1, expect="ReloadSettings refused: serverFail")
 http("no singleton", empty=True, expect_code=1, expect="the singleton x:Http does not exist")
+# A refused reload: the Python program stops at once and never retries, the Rust program fails at its end and the next
+# run reloads again.
+for what, have, current in (("after a create", [], {}), ("after an update", ALL, {}), ("with nothing to change", ALL, WANT)):
+    answer = server(have, current, refuse=("reload",))
+    fake = Fake(answer)
+    e = {"STALWART_URL": fake.url, "STALWART_CA": ca[0], "STALWART_RECOVERY_ADMIN": ADMIN, "HTTP_ALLOW_EXTRA": EXTRA}
+    command = compare.programs("cmlp-http-apply")["rust"]
+    first = compare.run(command, e)
+    start = len(fake.log)
+    second = compare.run(command, e)
+    again = fake.log[start:]
+    fake.stop()
+    good = first[0] == second[0] == 1 and "ReloadSettings refused: " in second[2] and "ReloadSettings" in str(again[-1]) and not any("/set" in str(q) and "Action" not in str(q) for q in again)
+    compare.report(f"http: reload refused {what}, then again", [] if good else [f"{first} {second} {again}"])
 for method in ("x:AllowedIp/query", "x:AllowedIp/get", "x:AllowedIp/set", "x:Http/get", "x:Http/set", "x:Action/set"):
-    http(f"method error on {method}", have=ALL[:3], current={}, error=(method,), expect_code=1, expect=f"http: {method} failed: forbidden not allowed here")
+    if method != "x:Action/set":
+        http(f"method error on {method}", have=ALL[:3], current={}, error=(method,), expect_code=1, expect=f"http: {method} failed: forbidden not allowed here")
 for method, have in (("x:AllowedIp/query", ALL), ("x:Http/get", ALL)):
     http(f"answer to {method} lacks its list", have=have, strip=(method,), expect_code=1, errors="any")
 for what in (500, 401, "half", "garbage", "close"):

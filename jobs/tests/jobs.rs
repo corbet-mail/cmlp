@@ -11,6 +11,7 @@ struct Stub {
     have: Vec<&'static str>,
     current: Value,
     refuse: bool,
+    refuse_reloads: u32,
     log: Vec<String>,
 }
 
@@ -29,6 +30,10 @@ impl Server for Stub {
             "x:AllowedIp/set" => json!({ "created": args["create"] }),
             "x:Http/get" => json!({ "list": [self.current] }),
             "x:Http/set" => json!({ "updated": { "singleton": null } }),
+            "x:Action/set" if self.refuse_reloads > 0 => {
+                self.refuse_reloads -= 1;
+                json!({ "notCreated": { "r": { "type": "serverFail" } } })
+            }
             "x:Action/set" => json!({ "created": { "r": {} } }),
             other => panic!("unexpected {other}"),
         })
@@ -48,6 +53,7 @@ fn stub(have: &[&'static str], current: Value, refuse: bool) -> Stub {
         have: have.to_vec(),
         current,
         refuse,
+        refuse_reloads: 0,
         log: Vec::new(),
     }
 }
@@ -66,7 +72,12 @@ fn everything_present_changes_nothing() {
     assert_eq!(out, "http: unchanged\n");
     assert_eq!(
         s.log,
-        ["x:AllowedIp/query", "x:AllowedIp/get", "x:Http/get"]
+        [
+            "x:AllowedIp/query",
+            "x:AllowedIp/get",
+            "x:Http/get",
+            "x:Action/set"
+        ]
     );
 }
 
@@ -81,7 +92,8 @@ fn the_allow_list_is_written_before_the_header_source() {
     );
     let at = |m: &str| s.log.iter().position(|x| x == m).unwrap();
     assert!(at("x:AllowedIp/set") < at("x:Http/set"));
-    assert_eq!(s.log.iter().filter(|m| *m == "x:Action/set").count(), 2);
+    assert_eq!(s.log.iter().filter(|m| *m == "x:Action/set").count(), 1);
+    assert_eq!(s.log.last().unwrap(), "x:Action/set");
 }
 
 #[test]
@@ -121,4 +133,26 @@ fn an_entry_the_server_spells_differently_is_there() {
     let mut out = Vec::new();
     run(&mut s, &allow, &mut out).unwrap();
     assert_eq!(out, b"http: unchanged\n");
+}
+
+#[test]
+fn a_refused_reload_is_made_up_for_by_the_next_run() {
+    let mut s = stub(&ALL, wanted(), false);
+    s.refuse_reloads = 1;
+    let (result, _) = apply(&mut s);
+    assert!(
+        result
+            .unwrap_err()
+            .starts_with("http: ReloadSettings refused:")
+    );
+    s.log.clear();
+    let (result, out) = apply(&mut s);
+    assert_eq!(result, Ok(()));
+    assert_eq!(out, "http: unchanged\n");
+    assert_eq!(s.log.last().unwrap(), "x:Action/set");
+    assert!(
+        !s.log
+            .iter()
+            .any(|m| m.ends_with("AllowedIp/set") || m == "x:Http/set")
+    );
 }

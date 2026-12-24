@@ -191,7 +191,7 @@ builds on). Every source file carries an SPDX header.
 
 ## The HTTP settings applier: `cmlp-http-apply`
 
-`tools/cmlp-http-apply` is shipped as `bin/cmlp-http-apply`. It declares which address Stalwart logs and bans for a web client (`Http.clientIpSource = xForwardedFor`, `Http.forwardedHops = 1`) and the allow-list of callers exempt from the ban (loopback plus the entries of `HTTP_ALLOW_EXTRA`). It writes the allow-list first, then the header source, runs ReloadSettings after a change, and updates only those fields. Idempotent; prints `http: unchanged` or `http: updated`; exit 1 on any error. An entry is found again whatever the spelling of its address (the server writes IPv6 addresses in its own form; the earlier script then tried to create them again and failed on every later run).
+`tools/cmlp-http-apply` is shipped as `bin/cmlp-http-apply`. It declares which address Stalwart logs and bans for a web client (`Http.clientIpSource = xForwardedFor`, `Http.forwardedHops = 1`) and the allow-list of callers exempt from the ban (loopback plus the entries of `HTTP_ALLOW_EXTRA`). It writes the allow-list first, then the header source, updates only those fields, and ends every run with ReloadSettings, also one that changed nothing, so a reload refused before is made up for. Idempotent; prints `http: unchanged` or `http: updated`; exit 1 on any error. An entry is found again whatever the spelling of its address (the server writes IPv6 addresses in its own form; the earlier script then tried to create them again and failed on every later run).
 
 | Variable | Meaning |
 |---|---|
