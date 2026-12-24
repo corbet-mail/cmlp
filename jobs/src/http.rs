@@ -8,6 +8,7 @@
 
 use serde_json::{Map, Value, json};
 use std::io::Write;
+use std::net::IpAddr;
 
 const SOURCE: &str = "xForwardedFor";
 const HOPS: f64 = 1.0;
@@ -34,6 +35,23 @@ pub fn allow_list(extra: &str) -> Result<Vec<(Value, Value)>, String> {
         .map(|(a, why)| (a.into(), why.into()))
         .chain(extra)
         .collect())
+}
+
+/// An address or prefix as the server writes it (`2001:DB8:0::1/64` is kept as `2001:db8::1/64`), so that an
+/// entry already there is found whatever its spelling. Anything else stays as it is.
+fn spelled(value: &Value) -> Value {
+    let Some(text) = value.as_str() else {
+        return value.clone();
+    };
+    let (address, prefix) = match text.split_once('/') {
+        Some((address, prefix)) => (address, Some(prefix)),
+        None => (text, None),
+    };
+    match (address.parse::<IpAddr>(), prefix) {
+        (Ok(address), Some(prefix)) => format!("{address}/{prefix}").into(),
+        (Ok(address), None) => address.to_string().into(),
+        (Err(_), _) => value.clone(),
+    }
 }
 
 /// A value of a refusal as the message shows it: text as it is, nothing for a missing one.
@@ -94,10 +112,13 @@ pub fn run(
         let got = server.call("x:AllowedIp/get", json!({ "ids": ids }))?;
         have = list(&got, "list")?
             .iter()
-            .map(|r| r["address"].clone())
+            .map(|r| spelled(&r["address"]))
             .collect();
     }
-    let missing: Vec<_> = allow.iter().filter(|(a, _)| !have.contains(a)).collect();
+    let missing: Vec<_> = allow
+        .iter()
+        .filter(|(a, _)| !have.contains(&spelled(a)))
+        .collect();
     if !missing.is_empty() {
         let create: Map<String, Value> = missing
             .iter()

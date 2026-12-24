@@ -15,7 +15,8 @@ compare = Compare(os.path.dirname(here))
 tmp = compare.tmp
 ca = certificate(tmp, "ca")
 CASES = (("plain entries", '[["192.0.2.1", "node one"], ["2001:db8::/64", "node one v6"]]'),
-         ("a prefix with host bits and capitals", '[["192.0.2.7/24", "net"], ["2001:DB8:0:0::1/64", "v6"]]'))
+         ("a prefix with host bits and capitals", '[["192.0.2.7/24", "net"], ["2001:DB8:0:0::1/64", "v6"]]'),
+         ("full-length prefixes", '[["192.0.2.9/32", "one"], ["2001:db8::9/128", "one v6"]]'))
 
 for number, (server, cli, label) in enumerate(engines()):
     for case, extra in CASES:
@@ -30,6 +31,13 @@ for number, (server, cli, label) in enumerate(engines()):
             seen[which] = (outputs, entries, {k: current.get(k) for k in ("clientIpSource", "forwardedHops")})
             mail.stop()
         problems = [] if seen["python"] == seen["rust"] else [f"python {seen['python']}\n      rust   {seen['rust']}"]
+        if "capitals" in case:
+            # Intended difference: the Python program does not find its own entries again and fails from the second run on.
+            python, rust = seen["python"], seen["rust"]
+            same = python[0][0] == rust[0][0] and python[1:] == rust[1:]
+            failing = all(o[0] == 1 and "primaryKeyViolation" in o[2] for o in python[0][1:])
+            settled = all(o[0] == 0 and o[1] == "http: unchanged\n" for o in rust[0][1:])
+            problems = [] if same and failing and settled else [f"python {python}\n      rust   {rust}"]
         print("      ", [o[1] + o[2] for o in seen["python"][0]], seen["python"][1], seen["python"][2])
         compare.report(f"{label}: {case}", problems)
 compare.finish()
