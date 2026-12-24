@@ -15,7 +15,9 @@ use serde_json::Value;
 use std::process::ExitCode;
 use std::time::Duration;
 
-const TIMEOUT: Duration = Duration::from_secs(30);
+/// Below the 30 seconds after which the mail server gives up on a sign-in provider that is away and goes on without
+/// it: a reload that is given up before that leaves the running settings as they were.
+const TIMEOUT: Duration = Duration::from_secs(20);
 
 struct Live(Client);
 

@@ -12,6 +12,7 @@ struct Stub {
     current: Value,
     refuse: bool,
     refuse_reloads: u32,
+    warning: Option<&'static str>,
     log: Vec<String>,
 }
 
@@ -34,7 +35,14 @@ impl Server for Stub {
                 self.refuse_reloads -= 1;
                 json!({ "notCreated": { "r": { "type": "serverFail" } } })
             }
-            "x:Action/set" => json!({ "created": { "r": {} } }),
+            "x:Action/set" => {
+                let warnings: serde_json::Map<_, _> = self
+                    .warning
+                    .iter()
+                    .map(|w| (w.to_string(), json!(true)))
+                    .collect();
+                json!({ "created": { "r": { "warnings": warnings } } })
+            }
             other => panic!("unexpected {other}"),
         })
     }
@@ -54,6 +62,7 @@ fn stub(have: &[&'static str], current: Value, refuse: bool) -> Stub {
         current,
         refuse,
         refuse_reloads: 0,
+        warning: None,
         log: Vec::new(),
     }
 }
@@ -155,4 +164,17 @@ fn a_refused_reload_is_made_up_for_by_the_next_run() {
             .iter()
             .any(|m| m.ends_with("AllowedIp/set") || m == "x:Http/set")
     );
+}
+
+#[test]
+fn a_reload_that_lost_the_sign_in_provider_is_a_failure() {
+    for (warning, fails) in [
+        ("Directory: Network error: no answer", true),
+        ("License: expired", false),
+    ] {
+        let mut s = stub(&ALL, wanted(), false);
+        s.warning = Some(warning);
+        let (result, _) = apply(&mut s);
+        assert_eq!(result.is_err_and(|e| e.contains(warning)), fails);
+    }
 }

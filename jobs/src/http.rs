@@ -68,8 +68,16 @@ fn reload(server: &mut impl Server) -> Result<(), String> {
         "x:Action/set",
         json!({ "create": { "r": { "@type": "ReloadSettings" } } }),
     )?;
-    if answer["created"].get("r").is_some() {
-        return Ok(());
+    if let Some(done) = answer["created"].get("r") {
+        // A sign-in provider that is away does not stop a reload: it goes through, and until the next one nobody
+        // can sign in with that provider.
+        let warnings = done["warnings"].as_object();
+        let lost = warnings.and_then(|w| w.keys().find(|k| k.starts_with("Directory:")));
+        return lost.map_or(Ok(()), |w| {
+            Err(format!(
+                "http: reloaded without the sign-in provider, run again when it answers: {w}"
+            ))
+        });
     }
     Err(format!(
         "http: ReloadSettings refused: {}",
