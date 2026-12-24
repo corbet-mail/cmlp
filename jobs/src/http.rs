@@ -38,7 +38,8 @@ pub fn allow_list(extra: &str) -> Result<Vec<(Value, Value)>, String> {
 }
 
 /// An address or prefix as the server writes it (`2001:DB8:0::1/64` is kept as `2001:db8::1/64`), so that an
-/// entry already there is found whatever its spelling. Anything else stays as it is.
+/// entry already there is found whatever its spelling: also a prefix of the full length, which means the address
+/// alone. Anything else stays as it is.
 fn spelled(value: &Value) -> Value {
     let Some(text) = value.as_str() else {
         return value.clone();
@@ -48,7 +49,14 @@ fn spelled(value: &Value) -> Value {
         None => (text, None),
     };
     match (address.parse::<IpAddr>(), prefix) {
-        (Ok(address), Some(prefix)) => format!("{address}/{prefix}").into(),
+        (Ok(address), Some(prefix)) => {
+            let full = if address.is_ipv4() { "32" } else { "128" };
+            if prefix == full {
+                address.to_string().into()
+            } else {
+                format!("{address}/{prefix}").into()
+            }
+        }
         (Ok(address), None) => address.to_string().into(),
         (Err(_), _) => value.clone(),
     }

@@ -31,7 +31,7 @@ for number, (server, cli, label) in enumerate(engines()):
             seen[which] = (outputs, entries, {k: current.get(k) for k in ("clientIpSource", "forwardedHops")})
             mail.stop()
         problems = [] if seen["python"] == seen["rust"] else [f"python {seen['python']}\n      rust   {seen['rust']}"]
-        if "capitals" in case:
+        if case != "plain entries":
             # Intended difference: the Python program does not find its own entries again and fails from the second run on.
             python, rust = seen["python"], seen["rust"]
             same = python[0][0] == rust[0][0] and python[1:] == rust[1:]
@@ -39,5 +39,6 @@ for number, (server, cli, label) in enumerate(engines()):
             settled = all(o[0] == 0 and o[1] == "http: unchanged\n" for o in rust[0][1:])
             problems = [] if same and failing and settled else [f"python {python}\n      rust   {rust}"]
         print("      ", [o[1] + o[2] for o in seen["python"][0]], seen["python"][1], seen["python"][2])
+        print("      ", seen["rust"][1])
         compare.report(f"{label}: {case}", problems)
 compare.finish()

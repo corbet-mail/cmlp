@@ -109,12 +109,13 @@ fn an_entry_the_server_spells_differently_is_there() {
             "::1",
             "2001:db8::1/64",
             "192.0.2.7/24",
+            "192.0.2.9",
         ],
         wanted(),
         false,
     );
     let allow = allow_list(
-        r#"[["2001:DB8:0:0::1/64", "v6"], ["192.0.2.7/24", "net"]]"#,
+        r#"[["2001:DB8:0:0::1/64", "v6"], ["192.0.2.7/24", "net"], ["192.0.2.9/32", "one"]]"#,
     )
     .unwrap();
     let mut out = Vec::new();
