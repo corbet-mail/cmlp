@@ -8,5 +8,5 @@ license = "LGPL-3.0-only WITH LGPL-3.0-linking-exception"
 repository = "https://git.corbet.ch/corbet-mail/cmlp"
 
 [dependencies]
-cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "6e0f95521414d2010f9ed875052c34a35addaee5" }
+cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "4c554a55d944c9ae1801dbb67e089aa0adf92f19" }
 serde_json = { version = "1", features = ["preserve_order"] }
