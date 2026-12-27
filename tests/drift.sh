@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
 # Offline test of tools/cmlp-drift with stub stalwart-cli and cmlp on PATH.
 # Usage: tests/drift.sh <path to tools/cmlp-drift>
 set -euo pipefail

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
 // Copyright (C) 2026 Julian Corbet
 
 //! `cmlp-drift` with stub `stalwart-cli` and `cmlp` programs on `PATH` (one test: a stub is written, then run).

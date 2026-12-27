@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
 // Copyright (C) 2026 Julian Corbet
 
 //! `cmlp-drift`: the drift report of the declared mail plan. READ ONLY: one `stalwart-cli snapshot` of the types

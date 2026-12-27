@@ -4,7 +4,7 @@ name = "cmlp-jobs"
 publish = false
 edition = "2024"
 description = "The jobs of the mail plan family: the read-only drift report and the HTTP settings applier"
-license = "LGPL-3.0-or-later"
+license = "LGPL-3.0-only WITH LGPL-3.0-linking-exception"
 repository = "https://git.corbet.ch/corbet-mail/cmlp"
 
 [dependencies]

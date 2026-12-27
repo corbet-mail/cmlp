@@ -186,8 +186,7 @@ release is dispatched (`ccid release`), and packagers fetch them by version and 
 
 ## License
 
-LGPL-3.0-or-later. See `COPYING.LESSER` (the LGPL) and `COPYING` (the GPL it
-builds on). Every source file carries an SPDX header.
+`LGPL-3.0-only WITH LGPL-3.0-linking-exception`; see `LICENSE`. Every source file carries an SPDX header.
 
 ## The HTTP settings applier: `cmlp-http-apply`
 
